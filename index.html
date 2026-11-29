@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doc & Image to PDF Converter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; }
+    .tab-active { background: #2563eb; color: #fff; box-shadow: 0 4px 12px rgba(37,99,235,0.3); }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center p-4">
+
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-2xl mt-2">
+    <!-- Header -->
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h1 class="text-xl font-bold text-white flex items-center gap-2">
+          <span class="bg-blue-600 text-white p-1.5 rounded-xl text-sm">PDF</span>
+          Quick PDF Converter
+        </h1>
+        <p class="text-xs text-slate-400 mt-0.5">Convert Images & Word (.docx) to PDF instantly</p>
+      </div>
+      <span class="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+        100% Offline Safe
+      </span>
+    </div>
+
+    <!-- Mode Switcher -->
+    <div class="grid grid-cols-2 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800 mb-5">
+      <button id="btnTabImg" onclick="switchMode('img')" class="tab-active py-2.5 rounded-xl text-sm font-semibold transition">
+        🖼️ Images to PDF
+      </button>
+      <button id="btnTabDoc" onclick="switchMode('doc')" class="text-slate-400 py-2.5 rounded-xl text-sm font-semibold transition">
+        📄 Word to PDF
+      </button>
+    </div>
+
+    <!-- IMAGE TO PDF SECTION -->
+    <div id="sectionImg" class="space-y-4">
+      <label class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-blue-500 bg-slate-950/60 rounded-2xl p-6 cursor-pointer transition">
+        <span class="text-3xl mb-2">📸</span>
+        <span class="text-sm font-semibold text-slate-200">Select Images (JPG, PNG, WEBP)</span>
+        <span class="text-xs text-slate-500 mt-1">You can select multiple photos at once</span>
+        <input id="imgInput" type="file" accept="image/*" multiple class="hidden" onchange="handleImages(event)" />
+      </label>
+
+      <div id="imgPreviewList" class="grid grid-cols-3 gap-2 max-h-52 overflow-y-auto"></div>
+
+      <div class="flex items-center justify-between text-xs text-slate-400 px-1">
+        <span id="imgCount">0 images selected</span>
+        <button onclick="clearImages()" class="text-rose-400 hover:underline">Clear all</button>
+      </div>
+
+      <input id="imgPdfName" type="text" placeholder="Output file name (e.g. My_Photos)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
+
+      <button id="convertImgBtn" onclick="convertImagesToPdf()" class="w-full bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-semibold py-3 rounded-2xl shadow-lg shadow-blue-600/25 transition">
+        Convert Images to PDF
+      </button>
+    </div>
+
+    <!-- WORD TO PDF SECTION -->
+    <div id="sectionDoc" class="hidden space-y-4">
+      <label class="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-blue-500 bg-slate-950/60 rounded-2xl p-6 cursor-pointer transition">
+        <span class="text-3xl mb-2">📝</span>
+        <span class="text-sm font-semibold text-slate-200">Select Word File (.docx)</span>
+        <span class="text-xs text-slate-500 mt-1">Supports standard .docx documents</span>
+        <input id="docInput" type="file" accept=".docx" class="hidden" onchange="handleDocx(event)" />
+      </label>
+
+      <div id="docInfo" class="hidden bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 flex items-center justify-between">
+        <span id="docFileName" class="truncate font-medium"></span>
+        <span class="text-emerald-400 font-semibold ml-2">Ready</span>
+      </div>
+
+      <input id="docPdfName" type="text" placeholder="Output PDF name (optional)" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500" />
+
+      <button id="convertDocBtn" onclick="convertDocxToPdf()" class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-semibold py-3 rounded-2xl shadow-lg shadow-emerald-600/25 transition">
+        Convert Word to PDF
+      </button>
+    </div>
+
+    <!-- Status Message -->
+    <div id="statusBox" class="hidden mt-4 p-3 rounded-xl text-xs font-medium text-center"></div>
+  </div>
+
+  <!-- Hidden render container for Word conversion -->
+  <div id="docxRenderArea" style="position:fixed; left:-9999px; top:0; width:750px; background:#fff; color:#111; padding:32px; font-family:Arial, sans-serif; line-height:1.5;"></div>
+
+  <script>
+    let selectedImages = [];
+    let selectedDocFile = null;
+
+    function switchMode(mode) {
+      const isImg = mode === 'img';
+      document.getElementById('sectionImg').classList.toggle('hidden', !isImg);
+      document.getElementById('sectionDoc').classList.toggle('hidden', isImg);
+      document.getElementById('btnTabImg').className = isImg ? 'tab-active py-2.5 rounded-xl text-sm font-semibold transition' : 'text-slate-400 py-2.5 rounded-xl text-sm font-semibold transition';
+      document.getElementById('btnTabDoc').className = !isImg ? 'tab-active py-2.5 rounded-xl text-sm font-semibold transition' : 'text-slate-400 py-2.5 rounded-xl text-sm font-semibold transition';
+      hideStatus();
+    }
+
+    function showStatus(msg, type = 'info') {
+      const box = document.getElementById('statusBox');
+      box.classList.remove('hidden', 'bg-blue-500/10', 'text-blue-400', 'bg-emerald-500/10', 'text-emerald-400', 'bg-rose-500/10', 'text-rose-400');
+      if (type === 'success') box.classList.add('bg-emerald-500/10', 'text-emerald-400');
+      else if (type === 'error') box.classList.add('bg-rose-500/10', 'text-rose-400');
+      else box.classList.add('bg-blue-500/10', 'text-blue-400');
+      box.textContent = msg;
+    }
+
+    function hideStatus() {
+      document.getElementById('statusBox').classList.add('hidden');
+    }
+
+    // --- IMAGES TO PDF ---
+    function handleImages(e) {
+      const files = Array.from(e.target.files);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          selectedImages.push({ name: file.name, dataUrl: ev.target.result });
+          renderImageList();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderImageList() {
+      const list = document.getElementById('imgPreviewList');
+      list.innerHTML = '';
+      selectedImages.forEach((img, idx) => {
+        const div = document.createElement('div');
+        div.className = 'relative rounded-xl overflow-hidden border border-slate-800 aspect-square bg-slate-950';
+        div.innerHTML = `
+          <img src="${img.dataUrl}" class="w-full h-full object-cover" />
+          <button onclick="removeImage(${idx})" class="absolute top-1 right-1 bg-black/70 text-white text-[10px] w-5 h-5 rounded-full">✕</button>
+        `;
+        list.appendChild(div);
+      });
+      document.getElementById('imgCount').textContent = `${selectedImages.length} image(s) selected`;
+    }
+
+    function removeImage(index) {
+      selectedImages.splice(index, 1);
+      renderImageList();
+    }
+
+    function clearImages() {
+      selectedImages = [];
+      document.getElementById('imgInput').value = '';
+      renderImageList();
+      hideStatus();
+    }
+
+    async function convertImagesToPdf() {
+      if (selectedImages.length === 0) {
+        showStatus('Please select at least one image first.', 'error');
+        return;
+      }
+      showStatus('Generating PDF from images...', 'info');
+      try {
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF('p', 'mm', 'a4');
+        const pageWidth = pdf.internal.pageSize.getWidth();
+        const pageHeight = pdf.internal.pageSize.getHeight();
+        const margin = 10;
+
+        for (let i = 0; i < selectedImages.length; i++) {
+          if (i > 0) pdf.addPage();
+          const imgProps = pdf.getImageProperties(selectedImages[i].dataUrl);
+          const availW = pageWidth - margin * 2;
+          const availH = pageHeight - margin * 2;
+          const ratio = Math.min(availW / imgProps.width, availH / imgProps.height);
+          const w = imgProps.width * ratio;
+          const h = imgProps.height * ratio;
+          const x = (pageWidth - w) / 2;
+          const y = (pageHeight - h) / 2;
+          pdf.addImage(selectedImages[i].dataUrl, 'JPEG', x, y, w, h);
+        }
+
+        const rawName = document.getElementById('imgPdfName').value.trim() || 'Images_Converted';
+        const fileName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+        pdf.save(fileName);
+        showStatus(`✅ Downloaded: ${fileName}`, 'success');
+      } catch (err) {
+        showStatus('Error creating PDF: ' + err.message, 'error');
+      }
+    }
+
+    // --- WORD (.DOCX) TO PDF ---
